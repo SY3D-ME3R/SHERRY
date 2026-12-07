@@ -10,7 +10,8 @@ const {
     getContentType,
     proto,
     downloadContentFromMessage,
-    generateWAMessageContent  
+    generateWAMessageContent,
+    fetchLatestBaileysVersion
 } = require("@whiskeysockets/baileys");
 const handleMessage = require("./drenox");
 const NodeCache = require("node-cache");
@@ -29,6 +30,28 @@ let themeemoji = "😎";
 const chalk = require('chalk')
 const { writeExif, imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./allfunc/exif');
 const { isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch } = require('./allfunc/myfunc')
+
+// 🔥 WHATSAPP VERSION FIX (2026-12-07): the bundled WA version in Baileys
+// 7.1.0 ([2,3000,1056491763]) is stale — WhatsApp drops the websocket
+// (1006/408, "QR refs attempts ended") and NO pairing code is ever issued.
+// Same signature as BOT 2's 2026-12-01 stale-version incident. Fetch the
+// latest version at startup and pass it to the socket; if the fetch fails,
+// fall back to Baileys' bundled default instead of breaking pairing.
+let cachedWaVersion = null;
+let waVersionFetched = false;
+async function getWaVersion() {
+    if (waVersionFetched) return cachedWaVersion;
+    waVersionFetched = true;
+    try {
+        const { version } = await fetchLatestBaileysVersion();
+        cachedWaVersion = version;
+        console.log(chalk.green(`✓ Using latest WhatsApp version: ${version.join('.')}`));
+    } catch (e) {
+        console.log(chalk.yellow(`⚠️ Could not fetch latest WhatsApp version, using bundled default: ${e.message}`));
+        cachedWaVersion = null;
+    }
+    return cachedWaVersion;
+}
 
 // Use the host's configured DNS resolver (Railway/local environments may differ).
 
@@ -243,8 +266,9 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
     tracker.disconnected = false;
     tracker.lastActivity = Date.now();
 
-    // Baileys 7.1.0 ships a versioned protocol definition; do not override it
-    // with a separately fetched WhatsApp Web revision.
+    // WhatsApp version: fetch the latest (see getWaVersion above) instead of
+    // relying on the version bundled with the installed Baileys release.
+    const waVersion = await getWaVersion();
 
     const sessionPath = sessionDirectory(kingbadboiNumber);
     ensureDirectoryExists(sessionPath);
@@ -257,6 +281,7 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
     const bad = makeWASocket({
         logger: pino({ level: "silent" }),
         auth: state,
+        ...(waVersion ? { version: waVersion } : {}),
         autoConnect: !(!isReconnect && !state.creds.registered),
         browser: Browsers.ubuntu("Edge"),
         getMessage: async key => {

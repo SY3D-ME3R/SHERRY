@@ -43,7 +43,10 @@ function sendJson(res, status, data) {
 
 function getIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',').pop().trim();
+  // First entry = the real client. Last entry is the closest proxy (on Heroku
+  // that is the shared router IP, so .pop() put every visitor in one bucket
+  // and the 4/min limit hit everyone at once).
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
   return req.headers['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
 }
 
@@ -90,10 +93,15 @@ async function runPairing(request, jid) {
     const startpairing = require('./pair');
     await startpairing(jid);
     const file = resultPath(jid);
-    const deadline = Date.now() + 50_000;
+    const deadline = Date.now() + 90_000;
     while (Date.now() < deadline && !request.cancelled) {
       try {
         const result = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+        // Only accept results written by THIS attempt. An earlier attempt's
+        // slow code-write could otherwise land after a retry started and
+        // hand the user a stale (possibly invalidated) code.
+        const writtenAt = result.timestamp ? new Date(result.timestamp).getTime() : 0;
+        if (writtenAt && writtenAt < request.createdAt - 1000) { await sleep(400); continue; }
         if (result.number === jid) {
           if (result.code) {
             request.status = 'ready';
@@ -150,7 +158,16 @@ function startWebPanel() {
           return sendJson(res, 400, { error: 'Enter a valid international WhatsApp number with country code, digits only.' });
         }
         const jid = `${number}@s.whatsapp.net`;
-        if (activeNumbers.has(jid)) return sendJson(res, 409, { error: 'A pairing request for this number is already running.' });
+        const existingId = activeNumbers.get(jid);
+        if (existingId) {
+          const existing = requests.get(existingId);
+          if (existing && existing.status === 'ready') {
+            // A code is already waiting for this number — hand it over
+            // instead of a dead 409 the user cannot recover from.
+            return sendJson(res, 202, { requestId: existing.id, accessToken: existing.token, status: 'ready' });
+          }
+          return sendJson(res, 409, { error: 'A pairing request for this number is already running. Please wait a few seconds and try again.' });
+        }
         if (activeNumbers.size >= 5) return sendJson(res, 503, { error: 'Pairing is busy right now. Please try again in a minute.' });
 
         const id = crypto.randomUUID();

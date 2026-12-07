@@ -108,7 +108,7 @@ footer{text-align:center;color:var(--mute);margin:22px 0 8px;font-size:.9rem}
     try{
       var r=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:n})});
       var d=await r.json();
-      if(!r.ok){fail(d.error||'Could not start pairing.');busy=false;$('go').disabled=false;return}
+      if(!r.ok){fail(d.error||'Could not start pairing.');busy=false;$('go').disabled=false;$('go').textContent='Generate pairing code';return}
       rid=d.requestId;tok=d.accessToken;
       show('formCard',false);show('codeCard',true);$('code').textContent='····';$('timer').textContent='Contacting WhatsApp…';
       poll=setInterval(status,1500);status();

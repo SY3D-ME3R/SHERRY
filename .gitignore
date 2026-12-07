@@ -1,0 +1,10 @@
+node_modules/
+.env
+logs/
+auth_info/
+auth.json
+kingbadboitimewisher/pairing/*
+!kingbadboitimewisher/pairing/.gitkeep
+allfunc/botowner.txt
+allfunc/botmode.txt
+*.log

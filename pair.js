@@ -35,22 +35,37 @@ const { isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch } = require('.
 // 7.1.0 ([2,3000,1056491763]) is stale — WhatsApp drops the websocket
 // (1006/408, "QR refs attempts ended") and NO pairing code is ever issued.
 // Same signature as BOT 2's 2026-12-01 stale-version incident. Fetch the
-// latest version at startup and pass it to the socket; if the fetch fails,
-// fall back to Baileys' bundled default instead of breaking pairing.
-let cachedWaVersion = null;
-let waVersionFetched = false;
-async function getWaVersion() {
-    if (waVersionFetched) return cachedWaVersion;
-    waVersionFetched = true;
-    try {
-        const { version } = await fetchLatestBaileysVersion();
-        cachedWaVersion = version;
-        console.log(chalk.green(`✓ Using latest WhatsApp version: ${version.join('.')}`));
-    } catch (e) {
-        console.log(chalk.yellow(`⚠️ Could not fetch latest WhatsApp version, using bundled default: ${e.message}`));
-        cachedWaVersion = null;
+// latest version and pass it to the socket.
+// FIX 2 (2026-12-07 ~18:24 PKT): fetchLatestBaileysVersion() NEVER throws —
+// on any failure it silently returns the STALE bundled version with
+// isLatest:false, so the old code logged "Using latest" while actually
+// using the stale version. Now check isLatest and fall back to the
+// hardcoded latest version verified 2026-12-07 ([2,3000,1057620564],
+// upstream Defaults/index.ts line 7). A 15s timeout stops a hanging fetch
+// from stalling pairing. Concurrent callers share one in-flight fetch.
+const HARDCODED_WA_VERSION = [2, 3000, 1057620564];
+let waVersionPromise = null;
+function getWaVersion() {
+    if (!waVersionPromise) {
+        waVersionPromise = (async () => {
+            try {
+                const fetched = await Promise.race([
+                    fetchLatestBaileysVersion(),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('version fetch timed out after 15s')), 15000))
+                ]);
+                if (fetched && fetched.isLatest && Array.isArray(fetched.version)) {
+                    console.log(chalk.green(`✓ Using latest WhatsApp version: ${fetched.version.join('.')}`));
+                    return fetched.version;
+                }
+                console.log(chalk.yellow(`⚠️ Version fetch fell back (isLatest=false), using hardcoded latest: ${HARDCODED_WA_VERSION.join('.')}`));
+                return HARDCODED_WA_VERSION;
+            } catch (e) {
+                console.log(chalk.yellow(`⚠️ Could not fetch latest WhatsApp version (${e.message}), using hardcoded latest: ${HARDCODED_WA_VERSION.join('.')}`));
+                return HARDCODED_WA_VERSION;
+            }
+        })();
     }
-    return cachedWaVersion;
+    return waVersionPromise;
 }
 
 // Use the host's configured DNS resolver (Railway/local environments may differ).

@@ -297,7 +297,9 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
         logger: pino({ level: "silent" }),
         auth: state,
         ...(waVersion ? { version: waVersion } : {}),
-        autoConnect: !(!isReconnect && !state.creds.registered),
+        // NOTE: no autoConnect here — the ITACHI-BAILEYS fork (rc14)
+        // has no autoConnect option and no socket.connect(); the
+        // socket connects on creation, like BOT 2's lib/qrPair.js.
         // 🔥 SOCKET CONFIG FIX (2026-12-07 ~18:35 PKT): v11 proved the
         // version is NOT the problem — with the correct latest version
         // [2,3000,1057620564] the WS still died 1006/408 with
@@ -374,12 +376,12 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
 
         (async () => {
             try {
-                // Official Baileys pairing flow: connect with autoConnect:false,
-                // wait for connection.update.qr (readiness signal), then request
-                // exactly one code. Blind retries can invalidate a code already shown.
-                const ready = waitForQrReady(bad, 30000);
-                await bad.connect();
-                await ready;
+                // ITACHI-BAILEYS fork (rc14) has no socket.connect() and no
+                // autoConnect option — the socket connects on creation, like
+                // BOT 2's lib/qrPair.js. Just wait for connection.update.qr
+                // (readiness signal), then request exactly one code.
+                // Blind retries can invalidate a code already shown.
+                await waitForQrReady(bad, 30000);
                 const rawCode = await bad.requestPairingCode(phoneNumber);
                 if (!rawCode) throw new Error('WhatsApp returned an empty pairing code.');
                 const code = rawCode.match(/.{1,4}/g)?.join('-') || rawCode;

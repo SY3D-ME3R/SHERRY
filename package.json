@@ -27,7 +27,7 @@
     "@hapi/boom": "^10.0.0",
     "@vitalets/google-translate-api": "^9.2.0",
     "@vreden/youtube_scraper": "^1.2.0",
-    "@whiskeysockets/baileys": "7.1.0",
+    "@whiskeysockets/baileys": "github:SY3D-ME3R/ITACHI-BAILEYS#043f2e5b8013c08e7a7270b17be1de0d6cd03503",
     "api-dylux": "^1.4.4",
     "awesome-phonenumber": "^2.64.0",
     "axios": "^1.7.7",

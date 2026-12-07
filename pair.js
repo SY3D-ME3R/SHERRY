@@ -298,7 +298,20 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
         auth: state,
         ...(waVersion ? { version: waVersion } : {}),
         autoConnect: !(!isReconnect && !state.creds.registered),
-        browser: Browsers.ubuntu("Edge"),
+        // 🔥 SOCKET CONFIG FIX (2026-12-07 ~18:35 PKT): v11 proved the
+        // version is NOT the problem — with the correct latest version
+        // [2,3000,1057620564] the WS still died 1006/408 with
+        // "QR refs attempts ended". Align with BOT 2's proven pairing
+        // config (lib/qrPair.js, same Heroku platform):
+        // - browser: static Chrome UA, not Edge (BOT 2 uses
+        //   ['Ubuntu','Chrome','20.0.04']).
+        // - syncFullHistory: false — full sync stalls the fragile
+        //   connection (v11 logs showed "Loading Chat [undefined%]" x7
+        //   at connect); BOT 2 sets false with the same warning.
+        // - defaultQueryTimeoutMs: undefined — BOT 2 never times out
+        //   queries; SHERRY's 60s timeout killed the slow QR-refs query
+        //   and Baileys gave up after retries.
+        browser: ['Ubuntu', 'Chrome', '20.0.04'],
         getMessage: async key => {
             if (!store) return { conversation: '' };
             const jid = key.remoteJid;
@@ -310,12 +323,12 @@ async function startpairing(kingbadboiNumber, isReconnect = false) {
             return !!msg.syncType;
         },
         connectTimeoutMs: 60000,
-        defaultQueryTimeoutMs: 60000,
+        defaultQueryTimeoutMs: undefined,
         keepAliveIntervalMs: 30000,
         emitOwnEvents: true,
         fireInitQueries: true,
         generateHighQualityLinkPreview: true,
-        syncFullHistory: true,
+        syncFullHistory: false,
         markOnlineOnConnect: true,
     })
     
